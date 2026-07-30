@@ -1,4 +1,3 @@
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../generated/prisma/client";
 import { Pool } from "pg";
@@ -61,6 +60,12 @@ function createPrismaClient(): PrismaClient {
   }
 
   if (isSqliteUrl(url)) {
+    // Local-only dependency. We avoid a top-level import so Vercel production
+    // builds can skip installing the native sqlite package entirely.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PrismaBetterSqlite3 } = require("@prisma/adapter-better-sqlite3") as {
+      PrismaBetterSqlite3: new (args: { url: string }) => unknown;
+    };
     const sqliteUrl = url.startsWith("file:") ? url.slice("file:".length) : url;
     const adapter = new PrismaBetterSqlite3({ url: sqliteUrl });
     return new PrismaClient({
