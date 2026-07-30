@@ -5,9 +5,12 @@
  * Usage: node scripts/prepare-schema.mjs
  * Triggered automatically by `yarn build` when VERCEL=1 or DATABASE_URL is postgres.
  */
-const fs = require("node:fs");
-const path = require("node:path");
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const root = path.join(__dirname, "..");
 const sqliteSchema = path.join(root, "prisma", "schema.prisma");
 const postgresSchema = path.join(root, "prisma", "schema.postgresql.prisma");
