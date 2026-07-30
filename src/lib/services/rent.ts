@@ -513,7 +513,7 @@ export async function uploadRentPaymentProof(
     data: {
       proofFileName: fileName,
       proofStorageKey: storageKey,
-      proofBytes,
+      proofBytes: new Uint8Array(proofBytes),
       proofUploadedAt: new Date(),
     },
   });
