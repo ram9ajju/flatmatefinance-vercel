@@ -13,6 +13,7 @@ import { Pool } from "pg";
  */
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
+  pgPool: Pool | undefined;
 };
 
 function isSqliteUrl(url: string): boolean {
@@ -49,8 +50,20 @@ function createPgPool(connectionString: string): Pool {
   return new Pool({
     connectionString: url,
     ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
-    max: 10,
+    // Serverless: one connection per warm instance; avoid exhausting Neon limits.
+    max: process.env.VERCEL ? 1 : 10,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 10_000,
   });
+}
+
+function getPgPool(connectionString: string): Pool {
+  if (globalForPrisma.pgPool) {
+    return globalForPrisma.pgPool;
+  }
+  const pool = createPgPool(connectionString);
+  globalForPrisma.pgPool = pool;
+  return pool;
 }
 
 function createPrismaClient(): PrismaClient {
@@ -76,7 +89,7 @@ function createPrismaClient(): PrismaClient {
     } as ConstructorParameters<typeof PrismaClient>[0]);
   }
 
-  const pool = createPgPool(url);
+  const pool = getPgPool(url);
   const adapter = new PrismaPg(pool);
   return new PrismaClient({
     adapter,
@@ -90,9 +103,7 @@ function getPrismaClient(): PrismaClient {
   }
 
   const client = createPrismaClient();
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = client;
-  }
+  globalForPrisma.prisma = client;
   return client;
 }
 

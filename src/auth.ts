@@ -15,6 +15,8 @@ const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
  * - Google: OAuth sign-in (and creates a user if missing).
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  // Required on Vercel + custom domains so Auth.js trusts the request host.
+  trustHost: true,
   // Use JWT sessions so route protection can work without a separate adapter schema.
   session: { strategy: "jwt" },
   secret: process.env.AUTH_SECRET,
@@ -94,6 +96,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.sub = dbUser.id;
         } catch (error) {
           console.error("[auth] google upsert error:", error);
+          // Fail the sign-in instead of continuing with a broken session.
+          throw error;
         }
 
         return token;
