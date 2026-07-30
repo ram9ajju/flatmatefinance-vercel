@@ -65,14 +65,15 @@ function createPrismaClient(): PrismaClient {
     // eval-wrapped require so webpack does not statically resolve the module.
     const runtimeRequire = eval("require") as NodeRequire;
     const { PrismaBetterSqlite3 } = runtimeRequire("@prisma/adapter-better-sqlite3") as {
-      PrismaBetterSqlite3: new (args: { url: string }) => unknown;
+      PrismaBetterSqlite3: new (args: { url: string }) => object;
     };
     const sqliteUrl = url.startsWith("file:") ? url.slice("file:".length) : url;
     const adapter = new PrismaBetterSqlite3({ url: sqliteUrl });
     return new PrismaClient({
       adapter,
       log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-    });
+      // Local-only sqlite path; Prisma v7 adapter union types don't play nicely with dynamic require.
+    } as ConstructorParameters<typeof PrismaClient>[0]);
   }
 
   const pool = createPgPool(url);
