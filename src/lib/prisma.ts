@@ -1,6 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../generated/prisma/client";
-import { Pool } from "pg";
 
 /**
  * Singleton Prisma client (lazy).
@@ -13,7 +12,6 @@ import { Pool } from "pg";
  */
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
-  pgPool: Pool | undefined;
 };
 
 function isSqliteUrl(url: string): boolean {
@@ -25,45 +23,6 @@ export function isPrismaBuildPhase(): boolean {
     process.env.SKIP_PRISMA_CONNECT === "true" ||
     process.env.NEXT_PHASE === "phase-production-build"
   );
-}
-
-function createPgPool(connectionString: string): Pool {
-  // Neon and most hosted Postgres require TLS. Strip sslmode from the URL
-  // and pass ssl explicitly for node-pg.
-  let url = connectionString;
-  try {
-    const parsed = new URL(connectionString);
-    parsed.searchParams.delete("sslmode");
-    url = parsed.toString();
-  } catch {
-    url = connectionString
-      .replace(/([?&])sslmode=[^&]*/g, "")
-      .replace(/\?&/, "?")
-      .replace(/\?$/, "");
-  }
-
-  const needsSsl =
-    /neon\.tech|supabase\.co|vercel-storage|sslmode=require/i.test(
-      connectionString,
-    ) || process.env.NODE_ENV === "production";
-
-  return new Pool({
-    connectionString: url,
-    ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
-    // Serverless: one connection per warm instance; avoid exhausting Neon limits.
-    max: process.env.VERCEL ? 1 : 10,
-    idleTimeoutMillis: 20_000,
-    connectionTimeoutMillis: 10_000,
-  });
-}
-
-function getPgPool(connectionString: string): Pool {
-  if (globalForPrisma.pgPool) {
-    return globalForPrisma.pgPool;
-  }
-  const pool = createPgPool(connectionString);
-  globalForPrisma.pgPool = pool;
-  return pool;
 }
 
 function createPrismaClient(): PrismaClient {
@@ -89,8 +48,16 @@ function createPrismaClient(): PrismaClient {
     } as ConstructorParameters<typeof PrismaClient>[0]);
   }
 
-  const pool = getPgPool(url);
-  const adapter = new PrismaPg(pool);
+  // Pass PoolConfig (not a pre-built Pool with custom ssl objects) so node-pg
+  // can take TLS settings from the connection string. Explicit ssl objects can
+  // trip filesystem cert lookups that break on Vercel serverless.
+  // Prefer Neon's pooled URL (`…-pooler…`) for runtime on Vercel.
+  const adapter = new PrismaPg({
+    connectionString: url,
+    max: process.env.VERCEL ? 1 : 10,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 15_000,
+  });
   return new PrismaClient({
     adapter,
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
