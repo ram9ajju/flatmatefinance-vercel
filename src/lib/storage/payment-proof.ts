@@ -1,7 +1,5 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-
-const LOCAL_UPLOAD_ROOT = path.join(process.cwd(), ".uploads", "payment-proofs");
+/** Max proof size (Vercel request body limit is ~4.5MB on Hobby). */
+export const MAX_PROOF_BYTES = 4 * 1024 * 1024;
 
 export type StoredPaymentProof = {
   buffer: Buffer;
@@ -9,48 +7,27 @@ export type StoredPaymentProof = {
   contentType: string;
 };
 
-function localFilePath(storageKey: string): string {
-  return path.join(LOCAL_UPLOAD_ROOT, storageKey);
-}
-
-function sanitiseStorageKey(storageKey: string): string {
-  return storageKey.replace(/^(\.\.(\/|\\|$))+/, "").replace(/^[/\\]+/, "");
-}
-
 /**
- * Persist payment proof bytes to local disk (dev).
- * On Vercel the filesystem is ephemeral — use Blob storage later if needed.
+ * Read proof bytes from an upload. Files are persisted in Postgres/SQLite
+ * (`RentSplit.proofBytes`) — Vercel serverless has no writable app disk.
  */
-export async function storePaymentProof(
-  file: File,
-  storageKey: string,
-): Promise<void> {
-  const key = sanitiseStorageKey(storageKey);
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const target = localFilePath(key);
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, buffer);
-}
-
-/**
- * Load payment proof bytes for emailing or admin review.
- */
-export async function readPaymentProof(
-  storageKey: string,
-  fileName: string,
-): Promise<StoredPaymentProof | null> {
-  const key = sanitiseStorageKey(storageKey);
-
-  try {
-    const buffer = await fs.readFile(localFilePath(key));
-    return {
-      buffer,
-      fileName,
-      contentType: guessContentType(fileName),
-    };
-  } catch {
-    return null;
+export async function bufferFromProofFile(file: File): Promise<Buffer> {
+  if (file.size > MAX_PROOF_BYTES) {
+    throw new Error("PROOF_TOO_LARGE");
   }
+  return Buffer.from(await file.arrayBuffer());
+}
+
+export function storedProofFromBytes(
+  bytes: Uint8Array | Buffer | null | undefined,
+  fileName: string | null | undefined,
+): StoredPaymentProof | null {
+  if (!bytes || !fileName) return null;
+  return {
+    buffer: Buffer.from(bytes),
+    fileName,
+    contentType: guessContentType(fileName),
+  };
 }
 
 function guessContentType(fileName: string): string {
@@ -68,5 +45,5 @@ export function buildProofStorageKey(
   fileName: string,
 ): string {
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  return `flats/${flatId}/splits/${splitId}/${safeName}`;
+  return `db/flats/${flatId}/splits/${splitId}/${safeName}`;
 }

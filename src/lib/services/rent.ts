@@ -10,8 +10,8 @@ import {
 import { FlatServiceError } from "@/lib/services/flats";
 import {
   buildProofStorageKey,
-  readPaymentProof,
-  storePaymentProof,
+  bufferFromProofFile,
+  storedProofFromBytes,
 } from "@/lib/storage/payment-proof";
 import type { FlatRole } from "@/lib/types/flat";
 import type {
@@ -103,6 +103,7 @@ export async function getFlatBalances(userId: string, flatId: string): Promise<F
 
   const splits = await prisma.rentSplit.findMany({
     where: { rentCharge: { flatId } },
+    omit: { proofBytes: true },
     include: {
       rentCharge: { select: { label: true, dueDate: true, amountCents: true } },
       user: { select: { id: true, name: true, email: true } },
@@ -293,15 +294,16 @@ async function sendPaymentProofEmailToAdmin(
     amountCents: number;
     proofFileName: string | null;
     proofStorageKey: string | null;
+    proofBytes: Uint8Array | Buffer | null;
     user: { name: string; email: string };
     rentCharge: { label: string | null };
   },
 ): Promise<void> {
-  if (!split.proofStorageKey || !split.proofFileName) {
+  if (!split.proofFileName || (!split.proofBytes && !split.proofStorageKey)) {
     throw new FlatServiceError("Upload payment proof before marking as paid.", 400);
   }
 
-  const proof = await readPaymentProof(split.proofStorageKey, split.proofFileName);
+  const proof = storedProofFromBytes(split.proofBytes, split.proofFileName);
   if (!proof) {
     throw new FlatServiceError("Payment proof file not found. Upload it again.", 400);
   }
@@ -496,13 +498,22 @@ export async function uploadRentPaymentProof(
   const fileName = file.name.trim() || "payment-proof";
   const storageKey = buildProofStorageKey(flatId, splitId, fileName);
 
-  await storePaymentProof(file, storageKey);
+  let proofBytes: Buffer;
+  try {
+    proofBytes = await bufferFromProofFile(file);
+  } catch (error) {
+    if (error instanceof Error && error.message === "PROOF_TOO_LARGE") {
+      throw new FlatServiceError("Proof must be 4MB or smaller.", 400);
+    }
+    throw error;
+  }
 
   await prisma.rentSplit.update({
     where: { id: splitId },
     data: {
       proofFileName: fileName,
       proofStorageKey: storageKey,
+      proofBytes,
       proofUploadedAt: new Date(),
     },
   });

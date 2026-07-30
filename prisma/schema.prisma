@@ -119,6 +119,7 @@ model RentSplit {
   paidAt            DateTime?
   proofFileName     String?
   proofStorageKey   String?
+  proofBytes        Bytes?
   proofUploadedAt   DateTime?
   rentCharge        RentCharge @relation(fields: [rentChargeId], references: [id], onDelete: Cascade)
   user              User       @relation(fields: [userId], references: [id])

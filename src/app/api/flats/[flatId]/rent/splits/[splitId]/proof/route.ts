@@ -23,6 +23,13 @@ export async function POST(
       );
     }
 
+    if (file.size > 4 * 1024 * 1024) {
+      return NextResponse.json(
+        { ok: false, error: "Proof must be 4MB or smaller." },
+        { status: 400 },
+      );
+    }
+
     const balances = await uploadRentPaymentProof(
       guard.session.userId,
       flatId,
