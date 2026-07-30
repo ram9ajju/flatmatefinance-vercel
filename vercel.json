@@ -1,11 +1,3 @@
 {
-  "installCommand": "yarn install --ignore-optional",
-  "redirects": [
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "www.flatmatesettle.online" }],
-      "destination": "https://flatmatesettle.online/:path*",
-      "permanent": true
-    }
-  ]
+  "installCommand": "yarn install --ignore-optional"
 }
