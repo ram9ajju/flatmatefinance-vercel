@@ -62,4 +62,4 @@ npx prisma db push
 
 ## License
 
-Private project.
+The repository is public and MIT licensed
